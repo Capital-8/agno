@@ -222,6 +222,16 @@ class KnowledgeManagementTools(Toolkit):
             raise _ToolInputError("Operation unavailable on this knowledge base")
         return kb
 
+    def _adjust_ingestion_budget(self, ctx: RunContext, kb: Knowledge, delta: int) -> None:
+        # Reserve before awaiting I/O. Concurrent submissions can finish in
+        # any order, so release only the refused submission's reservation.
+        budgets = vars(ctx).setdefault("_knowledge_ingestion_budgets", {})
+        key = (ctx.run_id, _knowledge_id(kb))
+        total = budgets.get(key, 0) + delta
+        if total > self.max_pages:
+            raise _ToolInputError("Ingestion budget for this run exhausted")
+        budgets[key] = total
+
     async def _operation(
         self, ctx: RunContext, kb: Knowledge, owner: Optional[str], operation: str, options: Dict[str, Any]
     ) -> str:
@@ -350,13 +360,8 @@ class KnowledgeManagementTools(Toolkit):
                             _validate(url, hosts)
                     except ValueError:
                         return _error("Provide public page URLs on allowed hosts without credentials or query strings")
-                    # Reserve the budget before awaiting I/O. Parallel calls share one run context.
-                    budgets = vars(ctx).setdefault("_knowledge_ingestion_budgets", {})
-                    key = (ctx.run_id, _knowledge_id(kb))
                     size = len(args["urls"]) if operation == "ingest_pages" else args["max_pages"]
-                    if budgets.get(key, 0) + size > self.max_pages:
-                        return _error("Ingestion budget for this run exhausted")
-                    budgets[key] = budgets.get(key, 0) + size
+                    self._adjust_ingestion_budget(ctx, kb, size)
                 return await self._operation(ctx, kb, owner, operation, args)
             if operation == "remove_content":
                 ident = args["content_id"]
