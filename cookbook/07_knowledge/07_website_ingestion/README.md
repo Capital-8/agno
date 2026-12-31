@@ -44,7 +44,13 @@ curl -s http://localhost:7777/teams/superagent/runs \
   -F 'stream=false'
 ```
 
-Then try “Which documentation pages are indexed?” or “Refresh the page about human approval.” Super Agent can use `list_content` to see each page's `refresh_url` and `last_error`, then call `ingest_url` with that URL and `max_pages=1`.
+Ask “Which documentation pages are indexed?” Then try “Refresh the page about human approval.” Super Agent starts a background workflow and returns a run ID. You can continue chatting. Ask it to check the result and report any failed pages.
+
+## Manage multiple knowledge bases
+
+Run `uvicorn 08_multiple_knowledge_bases:app --port 7777` in place of the single-collection server. Ask “Which knowledge bases are available?” Then ask “Load three pages from https://www.agno.com into Website. Leave Product Docs alone.” Super Agent can manage both collections. The Knowledge Agent continues to search Product Docs alone.
+
+`OSManager(manage_knowledge=True)` enables management for all eligible local collections discovered by AgentOS. It defaults to False. The tools operate on shared content. Deletion requires confirmation. File and text uploads are disabled. With authorization enabled, grant operators `knowledge:read`, `knowledge:write` and `workflows:manage-knowledge:run` as needed, plus `knowledge:delete` only for operators allowed to delete. The workflow uses AgentOS background execution. Configure a durable queue for deployments that need persisted jobs.
 
 ## Try one example at a time
 
@@ -70,7 +76,7 @@ Each script imports the collection from `knowledge.py`. Importing it never start
 - With a model, Agno asks for a selection when the site exceeds the budget or you supply a goal. The model sees instructions and metadata for up to 160 candidates. A focused selection can return fewer pages than the budget. If the model finds no matches, you get a warning and no pages are embedded. Check `warnings` for invalid selections and ranking fallbacks.
 - The default OpenAI client retries a transient error once. If you set `max_embedding_retries` on Knowledge, that policy handles retries instead. An exhausted rate limit or authentication failure stops further embedding. The report includes remaining pages without creating failed catalog entries for pages that never reached the embedder.
 - The configured embedder receives selected new or changed chunks. The default uses OpenAI. A page can produce multiple chunks. Pages over 64,000 characters or 32 chunks fail individually.
-- `KnowledgeManagementTools(knowledge=knowledge, intelligent=True)` enables local selection. Passing `model` opts into model selection. In either case the toolkit's `max_pages` caps each request. Without either option the existing sitemap tool keeps its original behavior and can reconcile removed pages.
+- For an operator agent outside Super Agent, use `KnowledgeManagementTools(knowledge=knowledge)`. It uses additive ingestion. Its optional `model` selects from ranked metadata for `ingest_url`. Use `discover_pages` and `ingest_pages` for explicit selection. The default budget is 25 pages per collection per run.
 
 ### Using an OpenAI-compatible gateway
 
@@ -82,7 +88,7 @@ With only an `async_client`, use `await knowledge.aingest(...)` on the same even
 
 The default fetcher connects directly to public HTTP(S) sites on standard ports. It accepts uncompressed responses up to 2 MiB, rejects embedded credentials and query strings and keeps redirects on the same origin. A redirect to an unrelated page or a password form in the main HTML content fails the refresh and preserves the previous copy. When an index advertises a Markdown version of a rendered page, Agno prefers Markdown and cites the rendered page. Once an index links the two URLs, refreshing either one updates the same page. During discovery, a missing Markdown export (HTTP 404 or 410) falls back to the rendered page. With `max_pages=1`, the URL in the report reuses the saved source, so refreshing a Markdown page won’t switch it to HTML. An explicit `.md`, trailing slash or `/index.html` URL is fetched as written. A standalone Markdown URL keeps its own identity. Only the starting hostname is allowed by default. To follow links to a documentation subdomain, pass both hosts in `allowed_hosts=["www.example.com", "docs.example.com"]` or start at the docs URL.
 
-External extraction is optional. An explicit `page_fetcher=ParallelPageFetcher()` from `agno.knowledge.reader.page_fetcher` can send selected URLs to Parallel through its API or keyless MCP service. A custom fetcher controls its own requests, redirects and fallback behavior.
+External extraction is optional. Configuring `fetcher=ParallelPageFetcher()` on Knowledge with the import from `agno.knowledge.fetcher.parallel` can send selected URLs to Parallel through its API or keyless MCP service. A custom fetcher controls its own requests, redirects and fallback behavior.
 
 If one page fails to download, retry its URL from `report.failed` with `max_pages=1`. Agno keeps the original download URL and citation.
 
