@@ -163,7 +163,7 @@ class KnowledgeManagementTools(Toolkit):
             name="knowledge_management",
             tools=[getattr(self, name) for name in names],
             async_tools=[(getattr(self, "a" + name), name) for name in names],
-            instructions=instructions if instructions is not None else DEFAULT_INSTRUCTIONS,
+            instructions=instructions,
             add_instructions=add_instructions,
             **kwargs,
         )
@@ -172,6 +172,9 @@ class KnowledgeManagementTools(Toolkit):
         for name in names:
             if name not in self.functions:
                 self._enabled[name] = False
+        # A search-only toolkit must not tell the model to ingest, refresh or delete.
+        if instructions is None and any(name.startswith(("ingest_", "refresh_", "remove_")) for name in self.functions):
+            self.instructions = DEFAULT_INSTRUCTIONS
 
     def __deepcopy__(self, memo: Dict[int, Any]) -> "KnowledgeManagementTools":
         """Copy bound functions while retaining clients and the live inventory."""
