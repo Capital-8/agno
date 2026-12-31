@@ -100,7 +100,7 @@ SQLite with LanceDB and PostgreSQL with PgVector support replacing a page's vect
 
 Other stores can add and skip unchanged pages. Agno refuses to replace a changed page, including a change to its citation URL alone, unless the store supports safe replacement. LightRAG does not support this API.
 
-You can also use the AgentOS `POST /knowledge/content/{content_id}/refresh` endpoint. It fetches the recorded page directly from its original host and preserves its owner. HTTP 202 acknowledges the request. During refresh the last published version stays available. Check the status endpoint’s `status_message` for the most recent error. Pages loaded with a custom fetcher require that fetcher on refresh. AgentOS leaves them intact and asks you to call `ingest()` again with `page_fetcher`. Refreshing a page preserves its edited name, description and metadata.
+You can also use the AgentOS `POST /knowledge/content/{content_id}/refresh` endpoint. It fetches the recorded page directly from its original host and preserves its owner. HTTP 202 acknowledges the request. During refresh the last published version stays available. Check the status endpoint’s `status_message` for the most recent error. AgentOS checks the current `allowed_hosts` and uses the fetcher configured on `Knowledge`. For pages loaded with a one-off custom fetcher, configure it on the collection or call `ingest()` again with `page_fetcher`. Refreshing a page preserves its edited name, description and metadata.
 
 Ingestion never prunes other pages. For a complete synchronized Markdown site with managed PostgreSQL storage, see [DocsKnowledge](../06_docs_knowledge/README.md).
 
